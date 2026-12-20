@@ -1,0 +1,794 @@
+import { LineEdit } from "std-widgets.slint";
+
+export struct DenomRow {
+    index: int,
+    label: string,
+    count_text: string,
+    bundle_text: string,
+    subtotal_text: string,
+    percent_text: string,
+    bar_ratio: float,
+    locked: bool,
+    is_zero: bool,
+    badge_bg: color,
+    badge_fg: color,
+    badge_border: color,
+    accent: color,
+}
+
+component PresetChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> dark_mode: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: active ? #10b981 : (dark_mode ? #334155 : #e2e8f0);
+    background: active
+        ? (dark_mode ? #064e3b88 : #ecfdf5)
+        : (touch.has-hover ? (dark_mode ? #1e293b : #f1f5f9) : (dark_mode ? #0f172a : #ffffff));
+
+    Text {
+        text: root.label;
+        font-size: 11px;
+        font-weight: root.active ? 800 : 600;
+        color: root.active ? (root.dark_mode ? #6ee7b7 : #047857) : (root.dark_mode ? #cbd5e1 : #334155);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ModeButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> dark_mode: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: active ? #10b981 : (dark_mode ? #334155 : #e2e8f0);
+    background: active
+        ? (dark_mode ? #064e3b99 : #d1fae5aa)
+        : (touch.has-hover ? (dark_mode ? #1e293b : #f8fafc) : (dark_mode ? #0f172a : #ffffff));
+
+    Text {
+        text: root.label;
+        font-size: 12px;
+        font-weight: root.active ? 800 : 600;
+        color: root.active ? (root.dark_mode ? #6ee7b7 : #047857) : (root.dark_mode ? #94a3b8 : #475569);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "حاسبة توزيع الدينار العراقي";
+    min-width: 960px;
+    min-height: 640px;
+    preferred-width: 1080px;
+    preferred-height: 700px;
+
+    in-out property <bool> dark_mode: false;
+    in-out property <string> amount_input: "16,000,000";
+    in-out property <int> active_preset: 16000000;
+    in-out property <int> mode_index: 0; // 0=Balanced, 1=Greedy, 2=SmallChange
+    in-out property <string> mode_description: "توزيع واقعي يمزج الفئات الكبيرة مع كمية مناسبة من الفئات المتوسطة والصغيرة.";
+    in-out property <string> calc_button_label: "إعادة توزيع عشوائي";
+    in-out property <string> amount_words: "";
+    in-out property <bool> has_locks: false;
+
+    in-out property <bool> needs_rounding: false;
+    in-out property <string> alert_text: "";
+    in-out property <string> round_down_label: "";
+    in-out property <string> round_up_label: "";
+
+    in-out property <bool> locked_overflow: false;
+    in-out property <string> locked_overflow_text: "";
+
+    in-out property <string> total_amount_text: "0 د.ع";
+    in-out property <string> total_notes_text: "0";
+    in-out property <string> total_bundles_text: "0";
+    in-out property <string> unallocated_text: "";
+    in-out property <string> active_denoms_text: "0 فئات مستخدمة";
+
+    in-out property <bool> toast_visible: false;
+    in-out property <string> toast_text: "";
+
+    in-out property <[DenomRow]> rows: [];
+
+    callback amount_edited(string);
+    callback calculate_clicked();
+    callback clear_clicked();
+    callback preset_selected(int);
+    callback mode_selected(int);
+    callback round_down_clicked();
+    callback round_up_clicked();
+    callback toggle_lock(int);
+    callback inc_denom(int);
+    callback dec_denom(int);
+    callback set_denom_count(int, string);
+    callback unlock_all_clicked();
+    callback copy_summary_clicked();
+    callback toggle_theme_clicked();
+
+    // Theme surface tokens
+    property <color> bg_page: dark_mode ? #020617 : #f1f5f9;
+    property <color> bg_card: dark_mode ? #0f172a : #ffffff;
+    property <color> bg_panel: dark_mode ? #020617cc : #f8fafc;
+    property <color> border_col: dark_mode ? #1e293b : #e2e8f0;
+    property <color> text_primary: dark_mode ? #f1f5f9 : #0f172a;
+    property <color> text_muted: dark_mode ? #94a3b8 : #64748b;
+    property <color> text_emerald: dark_mode ? #34d399 : #047857;
+
+    background: root.bg_page;
+
+    Rectangle {
+        background: root.bg_page;
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            // Main Application Card
+            Rectangle {
+                background: root.bg_card;
+                border-radius: 20px;
+                border-width: 1px;
+                border-color: root.border_col;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 16px;
+
+                    // Header
+                    Rectangle {
+                        height: 52px;
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: space-between;
+
+                            // Left actions (RTL end)
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: center;
+
+                                Rectangle {
+                                    width: 40px;
+                                    height: 36px;
+                                    border-radius: 10px;
+                                    border-width: 1px;
+                                    border-color: root.border_col;
+                                    background: theme_ta.has-hover ? (root.dark_mode ? #334155 : #e2e8f0) : (root.dark_mode ? #1e293b : #f1f5f9);
+                                    Text {
+                                        text: root.dark_mode ? "☀" : "☾";
+                                        font-size: 16px;
+                                        color: root.dark_mode ? #fcd34d : #334155;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    theme_ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.toggle_theme_clicked(); }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 82px;
+                                    height: 36px;
+                                    border-radius: 10px;
+                                    border-width: 1px;
+                                    border-color: root.border_col;
+                                    background: copy_ta.has-hover ? (root.dark_mode ? #334155 : #ecfdf5) : (root.dark_mode ? #1e293b : #f1f5f9);
+                                    Text {
+                                        text: "نسخ التقرير";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: copy_ta.has-hover ? #059669 : root.text_primary;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    copy_ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.copy_summary_clicked(); }
+                                    }
+                                }
+                            }
+
+                            // Right Title Block (RTL start)
+                            HorizontalLayout {
+                                spacing: 12px;
+                                alignment: end;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Text {
+                                        text: "حاسبة توزيع الدينار العراقي";
+                                        font-size: 19px;
+                                        font-weight: 800;
+                                        color: root.text_emerald;
+                                        horizontal-alignment: right;
+                                    }
+                                    Text {
+                                        text: "توزيع ذكي على الفئات الورقية مع حساب الربطات والتفقيط";
+                                        font-size: 11px;
+                                        color: root.text_muted;
+                                        horizontal-alignment: right;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 42px;
+                                    height: 42px;
+                                    border-radius: 12px;
+                                    background: @linear-gradient(135deg, #10b981 0%, #0d9488 100%);
+                                    Text {
+                                        text: "د.ع";
+                                        font-size: 14px;
+                                        font-weight: 800;
+                                        color: #ffffff;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Divider
+                    Rectangle { height: 1px; background: root.border_col; }
+
+                    // Body Two-Column Layout (Left: Output Table, Right: Controls — RTL natural order)
+                    HorizontalLayout {
+                        spacing: 16px;
+                        vertical-stretch: 1;
+
+                        // LEFT COLUMN: Output Table
+                        Rectangle {
+                            horizontal-stretch: 7;
+                            background: root.bg_panel;
+                            border-radius: 16px;
+                            border-width: 1px;
+                            border-color: root.border_col;
+                            clip: true;
+
+                            VerticalLayout {
+                                spacing: 0px;
+
+                                // Table Title Bar
+                                Rectangle {
+                                    height: 44px;
+                                    background: root.dark_mode ? #020617 : #ffffff;
+                                    HorizontalLayout {
+                                        padding-left: 16px;
+                                        padding-right: 16px;
+                                        alignment: space-between;
+                                        Text {
+                                            text: "اضغط على القفل لتثبيت أي فئة";
+                                            font-size: 11px;
+                                            color: root.text_muted;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            text: "جدول تفاصيل الفئات";
+                                            font-size: 13px;
+                                            font-weight: 800;
+                                            color: root.text_primary;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: root.border_col; }
+
+                                // Table Column Headers
+                                Rectangle {
+                                    height: 34px;
+                                    background: root.dark_mode ? #0f172a : #f1f5f9;
+                                    HorizontalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        Text { text: "المجموع الفرعي"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: left; vertical-alignment: center; horizontal-stretch: 3; }
+                                        Text { text: "الربطات (100)"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 2; }
+                                        Text { text: "عدد الأوراق"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 3; }
+                                        Text { text: "الفئة"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 2; }
+                                    }
+                                }
+
+                                Rectangle { height: 1px; background: root.border_col; }
+
+                                // Rows
+                                VerticalLayout {
+                                    vertical-stretch: 1;
+                                    for row[idx] in root.rows : Rectangle {
+                                        height: 52px;
+                                        background: row.locked
+                                            ? (root.dark_mode ? #78350f33 : #fef3c766)
+                                            : (Math.mod(idx, 2) == 0 ? transparent : (root.dark_mode ? #0f172a44 : #f1f5f955));
+                                        opacity: row.is_zero ? 0.55 : 1.0;
+
+                                        HorizontalLayout {
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            spacing: 6px;
+
+                                            // Subtotal & %
+                                            VerticalLayout {
+                                                horizontal-stretch: 3;
+                                                alignment: center;
+                                                Text {
+                                                    text: row.subtotal_text;
+                                                    font-size: 13px;
+                                                    font-weight: 800;
+                                                    color: root.text_emerald;
+                                                    horizontal-alignment: left;
+                                                }
+                                                Text {
+                                                    text: row.percent_text;
+                                                    font-size: 10px;
+                                                    color: root.text_muted;
+                                                    horizontal-alignment: left;
+                                                }
+                                            }
+
+                                            // Bundle count
+                                            Text {
+                                                horizontal-stretch: 2;
+                                                text: row.bundle_text;
+                                                font-size: 11px;
+                                                color: root.text_muted;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+
+                                            // Count +/- stepper & direct input
+                                            HorizontalLayout {
+                                                horizontal-stretch: 3;
+                                                alignment: center;
+                                                spacing: 4px;
+
+                                                Rectangle {
+                                                    width: 26px;
+                                                    height: 28px;
+                                                    border-radius: 6px;
+                                                    border-width: 1px;
+                                                    border-color: root.border_col;
+                                                    background: dec_ta.has-hover ? (root.dark_mode ? #334155 : #fee2e2) : (root.dark_mode ? #0f172a : #ffffff);
+                                                    Text { text: "−"; font-size: 14px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
+                                                    dec_ta := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.dec_denom(row.index); }
+                                                    }
+                                                }
+
+                                                LineEdit {
+                                                    width: 58px;
+                                                    height: 28px;
+                                                    text: row.count_text;
+                                                    horizontal-alignment: center;
+                                                    font-size: 12px;
+                                                    edited(val) => { root.set_denom_count(row.index, val); }
+                                                }
+
+                                                Rectangle {
+                                                    width: 26px;
+                                                    height: 28px;
+                                                    border-radius: 6px;
+                                                    border-width: 1px;
+                                                    border-color: root.border_col;
+                                                    background: inc_ta.has-hover ? (root.dark_mode ? #334155 : #d1fae5) : (root.dark_mode ? #0f172a : #ffffff);
+                                                    Text { text: "+"; font-size: 14px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
+                                                    inc_ta := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.inc_denom(row.index); }
+                                                    }
+                                                }
+                                            }
+
+                                            // Denomination badge + lock button
+                                            HorizontalLayout {
+                                                horizontal-stretch: 2;
+                                                alignment: end;
+                                                spacing: 6px;
+
+                                                Rectangle {
+                                                    height: 28px;
+                                                    min-width: 62px;
+                                                    border-radius: 8px;
+                                                    border-width: 1px;
+                                                    border-color: row.badge_border;
+                                                    background: row.badge_bg;
+                                                    Text {
+                                                        text: row.label;
+                                                        font-size: 12px;
+                                                        font-weight: 800;
+                                                        color: row.badge_fg;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    width: 28px;
+                                                    height: 28px;
+                                                    border-radius: 7px;
+                                                    border-width: 1px;
+                                                    border-color: row.locked ? #f59e0b : root.border_col;
+                                                    background: row.locked
+                                                        ? (root.dark_mode ? #78350f66 : #fef3c7)
+                                                        : (lock_ta.has-hover ? (root.dark_mode ? #1e293b : #f1f5f9) : (root.dark_mode ? #0f172a : #ffffff));
+                                                    Text {
+                                                        text: row.locked ? "مثبّت" : "حر";
+                                                        font-size: 9px;
+                                                        font-weight: 800;
+                                                        color: row.locked ? (root.dark_mode ? #fcd34d : #b45309) : root.text_muted;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    lock_ta := TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.toggle_lock(row.index); }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            y: parent.height - 1px;
+                                            height: 1px;
+                                            background: root.border_col;
+                                        }
+                                    }
+                                }
+
+                                // Locked Overflow Alert
+                                if root.locked_overflow : Rectangle {
+                                    background: root.dark_mode ? #7f1d1d44 : #ffe4e6;
+                                    height: 36px;
+                                    Text {
+                                        text: root.locked_overflow_text;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        color: root.dark_mode ? #fca5a5 : #be123c;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Footer Totals Bar
+                                Rectangle {
+                                    height: 68px;
+                                    background: root.bg_card;
+                                    HorizontalLayout {
+                                        padding-left: 16px;
+                                        padding-right: 16px;
+                                        spacing: 10px;
+                                        alignment: space-between;
+
+                                        // Notes & Bundles Pills
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            alignment: center;
+
+                                            Rectangle {
+                                                width: 96px;
+                                                height: 46px;
+                                                border-radius: 10px;
+                                                border-width: 1px;
+                                                border-color: root.dark_mode ? #b4530955 : #fde68a;
+                                                background: root.dark_mode ? #78350f33 : #fffbeb;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Text { text: "إجمالي الأوراق"; font-size: 10px; font-weight: 700; color: root.dark_mode ? #fcd34d : #92400e; horizontal-alignment: center; }
+                                                    Text { text: root.total_notes_text; font-size: 15px; font-weight: 800; color: root.dark_mode ? #fbbf24 : #d97706; horizontal-alignment: center; }
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                width: 88px;
+                                                height: 46px;
+                                                border-radius: 10px;
+                                                border-width: 1px;
+                                                border-color: root.border_col;
+                                                background: root.dark_mode ? #1e293b : #f1f5f9;
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    Text { text: "عدد الربطات"; font-size: 10px; font-weight: 700; color: root.text_muted; horizontal-alignment: center; }
+                                                    Text { text: root.total_bundles_text; font-size: 15px; font-weight: 800; color: root.text_primary; horizontal-alignment: center; }
+                                                }
+                                            }
+                                        }
+
+                                        // Grand Total
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Text {
+                                                text: "المبلغ الموزّع الإجمالي";
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                color: root.text_muted;
+                                                horizontal-alignment: right;
+                                            }
+                                            Text {
+                                                text: root.total_amount_text;
+                                                font-size: 20px;
+                                                font-weight: 900;
+                                                color: root.text_emerald;
+                                                horizontal-alignment: right;
+                                            }
+                                            if root.unallocated_text != "" : Text {
+                                                text: root.unallocated_text;
+                                                font-size: 10px;
+                                                font-weight: 700;
+                                                color: #d97706;
+                                                horizontal-alignment: right;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // RIGHT COLUMN: Controls & Breakdown
+                        VerticalLayout {
+                            horizontal-stretch: 5;
+                            spacing: 14px;
+
+                            // Main Input Card
+                            Rectangle {
+                                background: root.bg_panel;
+                                border-radius: 16px;
+                                border-width: 1px;
+                                border-color: root.border_col;
+
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 12px;
+
+                                    // Label + Clear
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text {
+                                            text: "مسح";
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            color: clr_ta.has-hover ? #f43f5e : root.text_muted;
+                                            clr_ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.clear_clicked(); }
+                                            }
+                                        }
+                                        Text {
+                                            text: "المبلغ الإجمالي (دينار عراقي)";
+                                            font-size: 12px;
+                                            font-weight: 800;
+                                            color: root.text_primary;
+                                        }
+                                    }
+
+                                    // Amount Input Box
+                                    LineEdit {
+                                        height: 44px;
+                                        font-size: 18px;
+                                        placeholder-text: "0";
+                                        text <=> root.amount_input;
+                                        horizontal-alignment: left;
+                                        edited(val) => { root.amount_edited(val); }
+                                        accepted => { root.calculate_clicked(); }
+                                    }
+
+                                    // Arabic Tafqeet
+                                    Text {
+                                        text: root.amount_words;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: root.text_emerald;
+                                        horizontal-alignment: right;
+                                        wrap: word-wrap;
+                                    }
+
+                                    // Quick Presets
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        Text {
+                                            text: "مبالغ سريعة";
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            color: root.text_muted;
+                                            horizontal-alignment: right;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            PresetChip { label: "10 مليون"; active: root.active_preset == 10000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(10000000); } }
+                                            PresetChip { label: "5 مليون"; active: root.active_preset == 5000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(5000000); } }
+                                            PresetChip { label: "1 مليون"; active: root.active_preset == 1000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(1000000); } }
+                                            PresetChip { label: "250 ألف"; active: root.active_preset == 250000; dark_mode: root.dark_mode; clicked => { root.preset_selected(250000); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            PresetChip { label: "100 مليون"; active: root.active_preset == 100000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(100000000); } }
+                                            PresetChip { label: "50 مليون"; active: root.active_preset == 50000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(50000000); } }
+                                            PresetChip { label: "25 مليون"; active: root.active_preset == 25000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(25000000); } }
+                                            PresetChip { label: "16 مليون"; active: root.active_preset == 16000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(16000000); } }
+                                        }
+                                    }
+
+                                    // Mode Selector
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        Text {
+                                            text: "نمط التوزيع";
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            color: root.text_muted;
+                                            horizontal-alignment: right;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            ModeButton { label: "فكة / صغيرة"; active: root.mode_index == 2; dark_mode: root.dark_mode; clicked => { root.mode_selected(2); } }
+                                            ModeButton { label: "أقل أوراق"; active: root.mode_index == 1; dark_mode: root.dark_mode; clicked => { root.mode_selected(1); } }
+                                            ModeButton { label: "متوازن ذكي"; active: root.mode_index == 0; dark_mode: root.dark_mode; clicked => { root.mode_selected(0); } }
+                                        }
+                                        Text {
+                                            text: root.mode_description;
+                                            font-size: 11px;
+                                            color: root.text_muted;
+                                            horizontal-alignment: right;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    // Action Buttons
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        if root.has_locks : Rectangle {
+                                            width: 84px;
+                                            height: 42px;
+                                            border-radius: 12px;
+                                            background: ulk_ta.has-hover ? (root.dark_mode ? #334155 : #cbd5e1) : (root.dark_mode ? #1e293b : #e2e8f0);
+                                            Text {
+                                                text: "فك الأقفال";
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                color: root.text_primary;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            ulk_ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.unlock_all_clicked(); }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: 42px;
+                                            border-radius: 12px;
+                                            background: calc_ta.has-hover
+                                                ? @linear-gradient(90deg, #34d399 0%, #14b8a6 100%)
+                                                : @linear-gradient(90deg, #10b981 0%, #0d9488 100%);
+                                            Text {
+                                                text: root.calc_button_label;
+                                                font-size: 13px;
+                                                font-weight: 800;
+                                                color: #ffffff;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            calc_ta := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.calculate_clicked(); }
+                                            }
+                                        }
+                                    }
+
+                                    // Rounding Warning
+                                    if root.needs_rounding : Rectangle {
+                                        background: root.dark_mode ? #78350f33 : #fffbeb;
+                                        border-radius: 12px;
+                                        border-width: 1px;
+                                        border-color: root.dark_mode ? #b4530966 : #fde68a;
+                                        VerticalLayout {
+                                            padding: 10px;
+                                            spacing: 8px;
+                                            Text {
+                                                text: root.alert_text;
+                                                font-size: 11px;
+                                                color: root.dark_mode ? #fde68a : #78350f;
+                                                horizontal-alignment: right;
+                                                wrap: word-wrap;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                Rectangle {
+                                                    height: 28px;
+                                                    border-radius: 7px;
+                                                    background: root.dark_mode ? #b4530955 : #fde68a;
+                                                    Text { text: root.round_up_label; font-size: 11px; font-weight: 700; color: root.dark_mode ? #fef3c7 : #78350f; horizontal-alignment: center; vertical-alignment: center; }
+                                                    TouchArea { mouse-cursor: pointer; clicked => { root.round_up_clicked(); } }
+                                                }
+                                                Rectangle {
+                                                    height: 28px;
+                                                    border-radius: 7px;
+                                                    background: root.dark_mode ? #b4530955 : #fde68a;
+                                                    Text { text: root.round_down_label; font-size: 11px; font-weight: 700; color: root.dark_mode ? #fef3c7 : #78350f; horizontal-alignment: center; vertical-alignment: center; }
+                                                    TouchArea { mouse-cursor: pointer; clicked => { root.round_down_clicked(); } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Value Breakdown Stacked Bar Card
+                            Rectangle {
+                                background: root.bg_panel;
+                                border-radius: 16px;
+                                border-width: 1px;
+                                border-color: root.border_col;
+
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 10px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text { text: root.active_denoms_text; font-size: 11px; color: root.text_muted; }
+                                        Text { text: "نسبة القيمة لكل فئة"; font-size: 12px; font-weight: 700; color: root.text_primary; }
+                                    }
+
+                                    Rectangle {
+                                        height: 14px;
+                                        border-radius: 7px;
+                                        background: root.dark_mode ? #1e293b : #e2e8f0;
+                                        clip: true;
+
+                                        HorizontalLayout {
+                                            spacing: 0px;
+                                            for row in root.rows : Rectangle {
+                                                horizontal-stretch: row.bar_ratio;
+                                                background: row.accent;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Toast Notification
+        if root.toast_visible : Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - 62px;
+            width: 240px;
+            height: 38px;
+            border-radius: 10px;
+            background: root.dark_mode ? #059669 : #0f172a;
+            Text {
+                text: root.toast_text;
+                font-size: 12px;
+                font-weight: 700;
+                color: #ffffff;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
