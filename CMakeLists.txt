@@ -36,7 +36,15 @@ target_link_libraries(iqd_currency_distributor PRIVATE Slint::Slint)
 slint_target_sources(iqd_currency_distributor ui/appwindow.slint)
 
 if (MSVC)
-    target_compile_options(iqd_currency_distributor PRIVATE /utf-8 /W4)
+    # /utf-8 ensures Arabic string literals compile properly on Windows.
+    # Suppress noisy warnings emitted inside Slint's generated C++ headers/source.
+    target_compile_options(iqd_currency_distributor PRIVATE
+        /utf-8
+        /W3
+        /wd4244
+        /wd4267
+        /wd4458
+    )
     # Build as a native Windows GUI app (no background console window) while keeping standard main()
     set_target_properties(iqd_currency_distributor PROPERTIES WIN32_EXECUTABLE TRUE)
     target_link_options(iqd_currency_distributor PRIVATE "/ENTRY:mainCRTStartup")

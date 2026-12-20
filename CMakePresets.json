@@ -1,0 +1,43 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "win64-ninja-release",
+      "displayName": "Windows x64 (CMake + Ninja + Release)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "win64-ninja-debug",
+      "displayName": "Windows x64 (CMake + Ninja + Debug)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "win64-ninja-release",
+      "configurePreset": "win64-ninja-release"
+    },
+    {
+      "name": "win64-ninja-debug",
+      "configurePreset": "win64-ninja-debug"
+    }
+  ]
+}

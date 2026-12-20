@@ -1,6 +1,6 @@
-# IQD Currency Distributor (Native C++20 + Slint UI)
+# IQD Currency Distributor (Native C++20 + Slint UI + CMake + Ninja)
 
-A native desktop rewrite of the Iraqi Dinar currency distributor built with C++20 and Slint UI.
+A native desktop rewrite of the Iraqi Dinar currency distributor built with C++20, Slint UI, CMake, and Ninja.
 
 ## Features
 - **3 Smart Distribution Modes**: Balanced (`متوازن ذكي`), Fewest Notes (`أقل أوراق`), and Small Change (`فكة / صغيرة`).
@@ -13,20 +13,26 @@ A native desktop rewrite of the Iraqi Dinar currency distributor built with C++2
 - **Light & Dark Themes**: Toggle directly from the header bar.
 - **Value Breakdown Bar**: Stacked proportional bar showing each denomination's share.
 
-## Build Locally (Windows 64-bit)
+## Build Locally (Windows 64-bit with CMake + Ninja)
 Prerequisites:
 - CMake 3.21+
-- Visual Studio 2022 (Desktop development with C++)
+- Ninja (`winget install Ninja-build.Ninja`)
+- Visual Studio 2022 (Desktop development with C++, x64 Native Tools Command Prompt)
 - Rust toolchain (`rustup`), OR a pre-built Slint C++ SDK extracted and passed via `-DCMAKE_PREFIX_PATH`
 
 ```powershell
-cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
-.\build\Release\iqd_currency_distributor.exe
+# Using CMakePresets.json:
+cmake --preset win64-ninja-release
+cmake --build --preset win64-ninja-release
+.\build\iqd_currency_distributor.exe
+```
+
+Or manually:
+```powershell
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+.\build\iqd_currency_distributor.exe
 ```
 
 ## GitHub Actions CI
-Push this repository to GitHub and the workflow at `.github/workflows/build-windows.yml` automatically builds a portable Windows 64-bit zip (`iqd_currency_distributor-win64.zip`) containing the `.exe` and required Slint runtime DLLs. Tagging a release (`git tag v1.0.0 && git push --tags`) also attaches the zip to a GitHub Release.
-
-## License
-Choose a license compatible with Slint (GPL-3.0, Royalty-free, or Commercial — see https://slint.dev).
+Push this repository to GitHub and `.github/workflows/build-windows.yml` automatically sets up MSVC x64, Ninja, CMake, and Rust, builds the Release binary, packages the `.exe` + Slint runtime DLLs into `iqd_currency_distributor-win64.zip`, and uploads it as a workflow artifact (and attaches it to GitHub Releases on `v*` tags).

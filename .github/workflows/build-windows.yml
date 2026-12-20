@@ -1,4 +1,4 @@
-name: Build Windows x64 (Slint C++)
+name: Build Windows x64 (Slint C++ + CMake + Ninja)
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-windows-x64:
-    name: Build Windows 64-bit (MSVC Release)
+    name: Build Windows 64-bit (MSVC + CMake + Ninja)
     runs-on: windows-latest
 
     env:
@@ -24,6 +24,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Ninja
+        uses: ashutoshvarma/setup-ninja@v1.1
+
       - name: Install Rust toolchain (required to build Slint C++ via FetchContent)
         uses: dtolnay/rust-toolchain@stable
 
@@ -33,13 +41,13 @@ jobs:
           cache-all-crates: true
           workspaces: build
 
-      - name: Configure CMake (x64)
+      - name: Configure CMake with Ninja
         run: >
           cmake -S . -B ${{ env.BUILD_DIR }}
-          -A x64
+          -G Ninja
           -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build Release binary
+      - name: Build Release binary with Ninja
         run: >
           cmake --build ${{ env.BUILD_DIR }}
           --config Release
@@ -49,8 +57,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "${{ env.DIST_DIR }}" | Out-Null
-          Copy-Item "${{ env.BUILD_DIR }}/Release/iqd_currency_distributor.exe" -Destination "${{ env.DIST_DIR }}/" -Force
-          Get-ChildItem "${{ env.BUILD_DIR }}/Release" -Filter "*.dll" | Copy-Item -Destination "${{ env.DIST_DIR }}/" -Force
+          Copy-Item "${{ env.BUILD_DIR }}/iqd_currency_distributor.exe" -Destination "${{ env.DIST_DIR }}/" -Force
+          Get-ChildItem "${{ env.BUILD_DIR }}" -Filter "*.dll" | Copy-Item -Destination "${{ env.DIST_DIR }}/" -Force
           if (Test-Path "README.md") {
             Copy-Item "README.md" -Destination "${{ env.DIST_DIR }}/" -Force
           }

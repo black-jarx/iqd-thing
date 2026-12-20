@@ -14,10 +14,21 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
 namespace {
+
+inline slint::SharedString sstr(const std::string& s) {
+    return slint::SharedString(s);
+}
+
+inline slint::SharedString sstr(const char* s) {
+    return slint::SharedString(s);
+}
 
 bool copy_utf8_to_clipboard(const std::string& utf8_text) {
 #ifdef _WIN32
@@ -167,11 +178,11 @@ void sync_ui(const slint::ComponentHandle<AppWindow>& ui, AppState& state) {
         const auto& vis = kVisuals[i];
         DenomRow row{};
         row.index = static_cast<int>(i);
-        row.label = iqd::kDenominations[i].label;
-        row.count_text = std::to_string(r.count);
-        row.bundle_text = bundle_str;
-        row.subtotal_text = iqd::format_number(r.subtotal) + " د.ع";
-        row.percent_text = format_percent(r.percentage);
+        row.label = sstr(iqd::kDenominations[i].label);
+        row.count_text = sstr(std::to_string(r.count));
+        row.bundle_text = sstr(bundle_str);
+        row.subtotal_text = sstr(iqd::format_number(r.subtotal) + " د.ع");
+        row.percent_text = sstr(format_percent(r.percentage));
         row.bar_ratio = static_cast<float>(r.percentage > 0.0 ? r.percentage : 0.0);
         row.locked = r.locked;
         row.is_zero = (r.count == 0);
@@ -185,43 +196,43 @@ void sync_ui(const slint::ComponentHandle<AppWindow>& ui, AppState& state) {
     ui->set_rows(std::make_shared<slint::VectorModel<DenomRow>>(std::move(rows)));
     ui->set_active_preset(static_cast<int>(std::clamp<int64_t>(res.raw_amount, 0, 2'000'000'000)));
     ui->set_mode_index(static_cast<int>(state.mode));
-    ui->set_mode_description(mode_description(state.mode));
-    ui->set_calc_button_label(mode_button_label(state.mode));
-    ui->set_amount_words(res.words_ar);
+    ui->set_mode_description(sstr(mode_description(state.mode)));
+    ui->set_calc_button_label(sstr(mode_button_label(state.mode)));
+    ui->set_amount_words(sstr(res.words_ar));
     ui->set_has_locks(has_locks);
 
     ui->set_needs_rounding(res.needs_rounding);
     if (res.needs_rounding) {
-        ui->set_alert_text(
+        ui->set_alert_text(sstr(
             "المبلغ " + iqd::format_number(res.raw_amount) + " د.ع لا ينقسم على 250. يُوزَّع حالياً " +
             iqd::format_number(res.target_amount) + " د.ع."
-        );
-        ui->set_round_down_label("اعتماد " + iqd::format_number(res.target_amount));
-        ui->set_round_up_label("تقريب إلى " + iqd::format_number(res.rounded_up_amount));
+        ));
+        ui->set_round_down_label(sstr("اعتماد " + iqd::format_number(res.target_amount)));
+        ui->set_round_up_label(sstr("تقريب إلى " + iqd::format_number(res.rounded_up_amount)));
     }
 
     ui->set_locked_overflow(res.locked_overflow);
     if (res.locked_overflow) {
-        ui->set_locked_overflow_text(
+        ui->set_locked_overflow_text(sstr(
             "تنبيه: مجموع الفئات المثبّتة (" + iqd::format_number(res.locked_sum) +
             " د.ع) أكبر من المبلغ الإجمالي (" + iqd::format_number(res.target_amount) + " د.ع)."
-        );
+        ));
     }
 
-    ui->set_total_amount_text(iqd::format_number(res.total_amount) + " د.ع");
-    ui->set_total_notes_text(iqd::format_number(res.total_notes));
-    ui->set_total_bundles_text(iqd::format_number(res.total_bundles));
-    ui->set_active_denoms_text(std::to_string(res.active_denoms) + " فئات مستخدمة");
+    ui->set_total_amount_text(sstr(iqd::format_number(res.total_amount) + " د.ع"));
+    ui->set_total_notes_text(sstr(iqd::format_number(res.total_notes)));
+    ui->set_total_bundles_text(sstr(iqd::format_number(res.total_bundles)));
+    ui->set_active_denoms_text(sstr(std::to_string(res.active_denoms) + " فئات مستخدمة"));
 
     if (res.unallocated > 0 && res.target_amount > 0) {
-        ui->set_unallocated_text("متبقي غير موزّع: " + iqd::format_number(res.unallocated) + " د.ع");
+        ui->set_unallocated_text(sstr("متبقي غير موزّع: " + iqd::format_number(res.unallocated) + " د.ع"));
     } else {
-        ui->set_unallocated_text("");
+        ui->set_unallocated_text(sstr(""));
     }
 }
 
 void show_toast(const slint::ComponentHandle<AppWindow>& ui, AppState& state, const std::string& msg) {
-    ui->set_toast_text(msg);
+    ui->set_toast_text(sstr(msg));
     ui->set_toast_visible(true);
     state.toast_timer.start(
         slint::TimerMode::SingleShot,
@@ -240,7 +251,7 @@ int main() {
     auto ui = AppWindow::create();
     auto state = std::make_shared<AppState>();
 
-    ui->set_amount_input(iqd::format_number(state->raw_amount));
+    ui->set_amount_input(sstr(iqd::format_number(state->raw_amount)));
     sync_ui(ui, *state);
 
     ui->on_amount_edited([ui, state](const slint::SharedString& text) {
@@ -249,7 +260,7 @@ int main() {
             state->raw_amount = 0;
         } else {
             state->raw_amount = iqd::parse_amount(raw_str);
-            ui->set_amount_input(iqd::format_number(state->raw_amount));
+            ui->set_amount_input(sstr(iqd::format_number(state->raw_amount)));
         }
         sync_ui(ui, *state);
     });
@@ -262,13 +273,13 @@ int main() {
         state->locked.fill(false);
         state->counts.fill(0);
         state->raw_amount = 0;
-        ui->set_amount_input("");
+        ui->set_amount_input(sstr(""));
         sync_ui(ui, *state);
     });
 
     ui->on_preset_selected([ui, state](int amt) {
         state->raw_amount = static_cast<int64_t>(amt);
-        ui->set_amount_input(iqd::format_number(state->raw_amount));
+        ui->set_amount_input(sstr(iqd::format_number(state->raw_amount)));
         sync_ui(ui, *state);
     });
 
@@ -281,13 +292,13 @@ int main() {
 
     ui->on_round_down_clicked([ui, state]() {
         state->raw_amount = state->last_result.target_amount;
-        ui->set_amount_input(iqd::format_number(state->raw_amount));
+        ui->set_amount_input(sstr(iqd::format_number(state->raw_amount)));
         sync_ui(ui, *state);
     });
 
     ui->on_round_up_clicked([ui, state]() {
         state->raw_amount = state->last_result.rounded_up_amount;
-        ui->set_amount_input(iqd::format_number(state->raw_amount));
+        ui->set_amount_input(sstr(iqd::format_number(state->raw_amount)));
         sync_ui(ui, *state);
     });
 
