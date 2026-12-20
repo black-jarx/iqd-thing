@@ -142,10 +142,49 @@ struct AppState {
     std::array<bool, iqd::kDenomCount> locked{};
     iqd::DistributionResult last_result{};
     bool dark_mode = false;
+    std::shared_ptr<slint::VectorModel<DenomRow>> row_model;
     slint::Timer toast_timer;
 };
 
-void sync_ui(const slint::ComponentHandle<AppWindow>& ui, AppState& state) {
+DenomRow make_row(std::size_t i, const iqd::DistributionRow& r, bool dark_mode, const slint::SharedString& count_text_override, bool use_override) {
+    std::string bundle_str;
+    if (r.full_bundles > 0) {
+        bundle_str = iqd::format_number(r.full_bundles) + " ربطة";
+        if (r.loose_notes > 0) {
+            bundle_str += " + " + std::to_string(r.loose_notes);
+        }
+    } else if (r.count > 0) {
+        bundle_str = std::to_string(r.loose_notes) + " ورقة";
+    } else {
+        bundle_str = "—";
+    }
+
+    const auto& vis = kVisuals[i];
+    DenomRow row{};
+    row.index = static_cast<int>(i);
+    row.label = sstr(iqd::kDenominations[i].label);
+    row.count_text = use_override ? count_text_override : sstr(std::to_string(r.count));
+    row.bundle_text = sstr(bundle_str);
+    row.subtotal_text = sstr(iqd::format_number(r.subtotal) + " د.ع");
+    row.percent_text = sstr(format_percent(r.percentage));
+    row.bar_ratio = static_cast<float>(r.percentage > 0.0 ? r.percentage : 0.0);
+    row.locked = r.locked;
+    row.is_zero = (r.count == 0);
+    row.badge_bg = rgba(dark_mode ? vis.badge_bg_dark : vis.badge_bg_light);
+    row.badge_fg = rgba(dark_mode ? vis.badge_fg_dark : vis.badge_fg_light);
+    row.badge_border = rgba(dark_mode ? vis.badge_border_dark : vis.badge_border_light);
+    row.accent = rgba(vis.accent);
+    return row;
+}
+
+// Updates rows IN-PLACE on the persistent VectorModel so LineEdit focus & cursor are preserved.
+// If edit_row_idx >= 0, that row keeps its exact raw text while the user is typing.
+void sync_ui(
+    const slint::ComponentHandle<AppWindow>& ui,
+    AppState& state,
+    int edit_row_idx = -1,
+    const slint::SharedString& edit_row_text = {}
+) {
     state.last_result = iqd::compute_distribution(
         state.raw_amount,
         state.mode,
@@ -155,45 +194,22 @@ void sync_ui(const slint::ComponentHandle<AppWindow>& ui, AppState& state) {
 
     const auto& res = state.last_result;
     bool has_locks = false;
-    std::vector<DenomRow> rows;
-    rows.reserve(iqd::kDenomCount);
 
     for (std::size_t i = 0; i < iqd::kDenomCount; ++i) {
         const auto& r = res.rows[i];
         state.counts[i] = r.count;
         if (r.locked) has_locks = true;
 
-        std::string bundle_str;
-        if (r.full_bundles > 0) {
-            bundle_str = iqd::format_number(r.full_bundles) + " ربطة";
-            if (r.loose_notes > 0) {
-                bundle_str += " + " + std::to_string(r.loose_notes);
-            }
-        } else if (r.count > 0) {
-            bundle_str = std::to_string(r.loose_notes) + " ورقة";
+        const bool keep_text = (static_cast<int>(i) == edit_row_idx);
+        const DenomRow row = make_row(i, r, state.dark_mode, edit_row_text, keep_text);
+        if (state.row_model->row_count() < iqd::kDenomCount) {
+            state.row_model->push_back(row);
         } else {
-            bundle_str = "—";
+            state.row_model->set_row_data(i, row);
         }
-
-        const auto& vis = kVisuals[i];
-        DenomRow row{};
-        row.index = static_cast<int>(i);
-        row.label = sstr(iqd::kDenominations[i].label);
-        row.count_text = sstr(std::to_string(r.count));
-        row.bundle_text = sstr(bundle_str);
-        row.subtotal_text = sstr(iqd::format_number(r.subtotal) + " د.ع");
-        row.percent_text = sstr(format_percent(r.percentage));
-        row.bar_ratio = static_cast<float>(r.percentage > 0.0 ? r.percentage : 0.0);
-        row.locked = r.locked;
-        row.is_zero = (r.count == 0);
-        row.badge_bg = rgba(state.dark_mode ? vis.badge_bg_dark : vis.badge_bg_light);
-        row.badge_fg = rgba(state.dark_mode ? vis.badge_fg_dark : vis.badge_fg_light);
-        row.badge_border = rgba(state.dark_mode ? vis.badge_border_dark : vis.badge_border_light);
-        row.accent = rgba(vis.accent);
-        rows.push_back(std::move(row));
     }
 
-    ui->set_rows(std::make_shared<slint::VectorModel<DenomRow>>(std::move(rows)));
+    ui->set_formatted_preview(sstr(iqd::format_number(res.raw_amount) + " د.ع"));
     ui->set_active_preset(static_cast<int>(std::clamp<int64_t>(res.raw_amount, 0, 2'000'000'000)));
     ui->set_mode_index(static_cast<int>(state.mode));
     ui->set_mode_description(sstr(mode_description(state.mode)));
@@ -250,22 +266,33 @@ void show_toast(const slint::ComponentHandle<AppWindow>& ui, AppState& state, co
 int main() {
     auto ui = AppWindow::create();
     auto state = std::make_shared<AppState>();
+    state->row_model = std::make_shared<slint::VectorModel<DenomRow>>();
+    ui->set_rows(state->row_model);
 
     ui->set_amount_input(sstr(iqd::format_number(state->raw_amount)));
     sync_ui(ui, *state);
 
+    // Do NOT rewrite amount_input while the user is typing so cursor placement stays exact.
+    // Formatted commas appear live in formatted_preview, and amount_input formats on Enter / Preset / Button.
     ui->on_amount_edited([ui, state](const slint::SharedString& text) {
         const std::string raw_str(text);
-        if (raw_str.empty()) {
-            state->raw_amount = 0;
-        } else {
-            state->raw_amount = iqd::parse_amount(raw_str);
+        state->raw_amount = raw_str.empty() ? 0 : iqd::parse_amount(raw_str);
+        sync_ui(ui, *state);
+    });
+
+    ui->on_amount_accepted([ui, state]() {
+        if (state->raw_amount > 0) {
             ui->set_amount_input(sstr(iqd::format_number(state->raw_amount)));
+        } else {
+            ui->set_amount_input(sstr(""));
         }
         sync_ui(ui, *state);
     });
 
     ui->on_calculate_clicked([ui, state]() {
+        if (state->raw_amount > 0) {
+            ui->set_amount_input(sstr(iqd::format_number(state->raw_amount)));
+        }
         sync_ui(ui, *state);
     });
 
@@ -325,7 +352,17 @@ int main() {
         }
     });
 
+    // Preserve the raw text of the edited denomination row while typing (prevents cursor jumping).
     ui->on_set_denom_count([ui, state](int idx, const slint::SharedString& val) {
+        if (idx >= 0 && static_cast<std::size_t>(idx) < iqd::kDenomCount) {
+            state->counts[idx] = iqd::parse_amount(std::string(val));
+            state->locked[idx] = true;
+            sync_ui(ui, *state, idx, val);
+        }
+    });
+
+    // Normalize the text on Enter.
+    ui->on_commit_denom_count([ui, state](int idx, const slint::SharedString& val) {
         if (idx >= 0 && static_cast<std::size_t>(idx) < iqd::kDenomCount) {
             state->counts[idx] = iqd::parse_amount(std::string(val));
             state->locked[idx] = true;

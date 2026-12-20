@@ -23,6 +23,7 @@ component PresetChip inherits Rectangle {
     callback clicked();
 
     height: 32px;
+    min-width: 0px;
     border-radius: 8px;
     border-width: 1px;
     border-color: active ? #10b981 : (dark_mode ? #334155 : #e2e8f0);
@@ -37,6 +38,7 @@ component PresetChip inherits Rectangle {
         color: root.active ? (root.dark_mode ? #6ee7b7 : #047857) : (root.dark_mode ? #cbd5e1 : #334155);
         horizontal-alignment: center;
         vertical-alignment: center;
+        overflow: elide;
     }
 
     touch := TouchArea {
@@ -52,6 +54,7 @@ component ModeButton inherits Rectangle {
     callback clicked();
 
     height: 36px;
+    min-width: 0px;
     border-radius: 10px;
     border-width: 1px;
     border-color: active ? #10b981 : (dark_mode ? #334155 : #e2e8f0);
@@ -66,6 +69,7 @@ component ModeButton inherits Rectangle {
         color: root.active ? (root.dark_mode ? #6ee7b7 : #047857) : (root.dark_mode ? #94a3b8 : #475569);
         horizontal-alignment: center;
         vertical-alignment: center;
+        overflow: elide;
     }
 
     touch := TouchArea {
@@ -76,13 +80,14 @@ component ModeButton inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "حاسبة توزيع الدينار العراقي";
-    min-width: 960px;
-    min-height: 640px;
-    preferred-width: 1080px;
-    preferred-height: 700px;
+    width: 1080px;
+    height: 700px;
+    min-width: 980px;
+    min-height: 660px;
 
     in-out property <bool> dark_mode: false;
     in-out property <string> amount_input: "16,000,000";
+    in-out property <string> formatted_preview: "16,000,000 د.ع";
     in-out property <int> active_preset: 16000000;
     in-out property <int> mode_index: 0; // 0=Balanced, 1=Greedy, 2=SmallChange
     in-out property <string> mode_description: "توزيع واقعي يمزج الفئات الكبيرة مع كمية مناسبة من الفئات المتوسطة والصغيرة.";
@@ -110,6 +115,7 @@ export component AppWindow inherits Window {
     in-out property <[DenomRow]> rows: [];
 
     callback amount_edited(string);
+    callback amount_accepted();
     callback calculate_clicked();
     callback clear_clicked();
     callback preset_selected(int);
@@ -120,6 +126,7 @@ export component AppWindow inherits Window {
     callback inc_denom(int);
     callback dec_denom(int);
     callback set_denom_count(int, string);
+    callback commit_denom_count(int, string);
     callback unlock_all_clicked();
     callback copy_summary_clicked();
     callback toggle_theme_clicked();
@@ -139,23 +146,25 @@ export component AppWindow inherits Window {
         background: root.bg_page;
 
         VerticalLayout {
-            padding: 18px;
-            spacing: 12px;
+            padding: 16px;
+            spacing: 0px;
 
             // Main Application Card
             Rectangle {
+                vertical-stretch: 1;
                 background: root.bg_card;
                 border-radius: 20px;
                 border-width: 1px;
                 border-color: root.border_col;
+                clip: true;
 
                 VerticalLayout {
                     padding: 20px;
-                    spacing: 16px;
+                    spacing: 14px;
 
-                    // Header
+                    // Header (fixed height)
                     Rectangle {
-                        height: 52px;
+                        height: 48px;
 
                         HorizontalLayout {
                             spacing: 12px;
@@ -167,7 +176,7 @@ export component AppWindow inherits Window {
                                 alignment: center;
 
                                 Rectangle {
-                                    width: 40px;
+                                    width: 38px;
                                     height: 36px;
                                     border-radius: 10px;
                                     border-width: 1px;
@@ -187,7 +196,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 Rectangle {
-                                    width: 82px;
+                                    width: 86px;
                                     height: 36px;
                                     border-radius: 10px;
                                     border-width: 1px;
@@ -252,7 +261,7 @@ export component AppWindow inherits Window {
                     // Divider
                     Rectangle { height: 1px; background: root.border_col; }
 
-                    // Body Two-Column Layout (Left: Output Table, Right: Controls — RTL natural order)
+                    // Body Two-Column Layout (fixed proportions, zero jumping)
                     HorizontalLayout {
                         spacing: 16px;
                         vertical-stretch: 1;
@@ -260,6 +269,7 @@ export component AppWindow inherits Window {
                         // LEFT COLUMN: Output Table
                         Rectangle {
                             horizontal-stretch: 7;
+                            min-width: 0px;
                             background: root.bg_panel;
                             border-radius: 16px;
                             border-width: 1px;
@@ -271,7 +281,7 @@ export component AppWindow inherits Window {
 
                                 // Table Title Bar
                                 Rectangle {
-                                    height: 44px;
+                                    height: 42px;
                                     background: root.dark_mode ? #020617 : #ffffff;
                                     HorizontalLayout {
                                         padding-left: 16px;
@@ -302,20 +312,20 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         padding-left: 14px;
                                         padding-right: 14px;
-                                        Text { text: "المجموع الفرعي"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: left; vertical-alignment: center; horizontal-stretch: 3; }
-                                        Text { text: "الربطات (100)"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 2; }
-                                        Text { text: "عدد الأوراق"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 3; }
-                                        Text { text: "الفئة"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 2; }
+                                        Text { text: "المجموع الفرعي"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: left; vertical-alignment: center; width: 150px; }
+                                        Text { text: "الربطات (100)"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+                                        Text { text: "عدد الأوراق"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: center; vertical-alignment: center; width: 128px; }
+                                        Text { text: "الفئة"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: right; vertical-alignment: center; width: 108px; }
                                     }
                                 }
 
                                 Rectangle { height: 1px; background: root.border_col; }
 
-                                // Rows
+                                // Rows (persistent model updated in-place -> no focus/cursor loss)
                                 VerticalLayout {
                                     vertical-stretch: 1;
                                     for row[idx] in root.rows : Rectangle {
-                                        height: 52px;
+                                        height: 50px;
                                         background: row.locked
                                             ? (root.dark_mode ? #78350f33 : #fef3c766)
                                             : (Math.mod(idx, 2) == 0 ? transparent : (root.dark_mode ? #0f172a44 : #f1f5f955));
@@ -326,9 +336,9 @@ export component AppWindow inherits Window {
                                             padding-right: 14px;
                                             spacing: 6px;
 
-                                            // Subtotal & %
+                                            // Subtotal & % (fixed width stops window resize)
                                             VerticalLayout {
-                                                horizontal-stretch: 3;
+                                                width: 150px;
                                                 alignment: center;
                                                 Text {
                                                     text: row.subtotal_text;
@@ -336,28 +346,32 @@ export component AppWindow inherits Window {
                                                     font-weight: 800;
                                                     color: root.text_emerald;
                                                     horizontal-alignment: left;
+                                                    overflow: elide;
                                                 }
                                                 Text {
                                                     text: row.percent_text;
                                                     font-size: 10px;
                                                     color: root.text_muted;
                                                     horizontal-alignment: left;
+                                                    overflow: elide;
                                                 }
                                             }
 
                                             // Bundle count
                                             Text {
-                                                horizontal-stretch: 2;
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
                                                 text: row.bundle_text;
                                                 font-size: 11px;
                                                 color: root.text_muted;
                                                 horizontal-alignment: center;
                                                 vertical-alignment: center;
+                                                overflow: elide;
                                             }
 
                                             // Count +/- stepper & direct input
                                             HorizontalLayout {
-                                                horizontal-stretch: 3;
+                                                width: 128px;
                                                 alignment: center;
                                                 spacing: 4px;
 
@@ -376,12 +390,13 @@ export component AppWindow inherits Window {
                                                 }
 
                                                 LineEdit {
-                                                    width: 58px;
+                                                    width: 64px;
                                                     height: 28px;
                                                     text: row.count_text;
                                                     horizontal-alignment: center;
                                                     font-size: 12px;
                                                     edited(val) => { root.set_denom_count(row.index, val); }
+                                                    accepted(val) => { root.commit_denom_count(row.index, val); }
                                                 }
 
                                                 Rectangle {
@@ -401,13 +416,13 @@ export component AppWindow inherits Window {
 
                                             // Denomination badge + lock button
                                             HorizontalLayout {
-                                                horizontal-stretch: 2;
+                                                width: 108px;
                                                 alignment: end;
                                                 spacing: 6px;
 
                                                 Rectangle {
                                                     height: 28px;
-                                                    min-width: 62px;
+                                                    width: 64px;
                                                     border-radius: 8px;
                                                     border-width: 1px;
                                                     border-color: row.badge_border;
@@ -423,7 +438,7 @@ export component AppWindow inherits Window {
                                                 }
 
                                                 Rectangle {
-                                                    width: 28px;
+                                                    width: 34px;
                                                     height: 28px;
                                                     border-radius: 7px;
                                                     border-width: 1px;
@@ -453,12 +468,16 @@ export component AppWindow inherits Window {
                                             background: root.border_col;
                                         }
                                     }
+
+                                    // Flexible spacer keeps rows neatly top-aligned
+                                    Rectangle { vertical-stretch: 1; }
                                 }
 
-                                // Locked Overflow Alert
-                                if root.locked_overflow : Rectangle {
+                                // Locked Overflow Alert (reserved/compact)
+                                Rectangle {
+                                    height: root.locked_overflow ? 34px : 0px;
+                                    clip: true;
                                     background: root.dark_mode ? #7f1d1d44 : #ffe4e6;
-                                    height: 36px;
                                     Text {
                                         text: root.locked_overflow_text;
                                         font-size: 11px;
@@ -466,12 +485,13 @@ export component AppWindow inherits Window {
                                         color: root.dark_mode ? #fca5a5 : #be123c;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
+                                        overflow: elide;
                                     }
                                 }
 
                                 // Footer Totals Bar
                                 Rectangle {
-                                    height: 68px;
+                                    height: 70px;
                                     background: root.bg_card;
                                     HorizontalLayout {
                                         padding-left: 16px;
@@ -486,7 +506,7 @@ export component AppWindow inherits Window {
 
                                             Rectangle {
                                                 width: 96px;
-                                                height: 46px;
+                                                height: 48px;
                                                 border-radius: 10px;
                                                 border-width: 1px;
                                                 border-color: root.dark_mode ? #b4530955 : #fde68a;
@@ -494,13 +514,13 @@ export component AppWindow inherits Window {
                                                 VerticalLayout {
                                                     alignment: center;
                                                     Text { text: "إجمالي الأوراق"; font-size: 10px; font-weight: 700; color: root.dark_mode ? #fcd34d : #92400e; horizontal-alignment: center; }
-                                                    Text { text: root.total_notes_text; font-size: 15px; font-weight: 800; color: root.dark_mode ? #fbbf24 : #d97706; horizontal-alignment: center; }
+                                                    Text { text: root.total_notes_text; font-size: 15px; font-weight: 800; color: root.dark_mode ? #fbbf24 : #d97706; horizontal-alignment: center; overflow: elide; }
                                                 }
                                             }
 
                                             Rectangle {
                                                 width: 88px;
-                                                height: 46px;
+                                                height: 48px;
                                                 border-radius: 10px;
                                                 border-width: 1px;
                                                 border-color: root.border_col;
@@ -508,13 +528,15 @@ export component AppWindow inherits Window {
                                                 VerticalLayout {
                                                     alignment: center;
                                                     Text { text: "عدد الربطات"; font-size: 10px; font-weight: 700; color: root.text_muted; horizontal-alignment: center; }
-                                                    Text { text: root.total_bundles_text; font-size: 15px; font-weight: 800; color: root.text_primary; horizontal-alignment: center; }
+                                                    Text { text: root.total_bundles_text; font-size: 15px; font-weight: 800; color: root.text_primary; horizontal-alignment: center; overflow: elide; }
                                                 }
                                             }
                                         }
 
                                         // Grand Total
                                         VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            min-width: 0px;
                                             alignment: center;
                                             Text {
                                                 text: "المبلغ الموزّع الإجمالي";
@@ -525,17 +547,20 @@ export component AppWindow inherits Window {
                                             }
                                             Text {
                                                 text: root.total_amount_text;
-                                                font-size: 20px;
+                                                font-size: 19px;
                                                 font-weight: 900;
                                                 color: root.text_emerald;
                                                 horizontal-alignment: right;
+                                                overflow: elide;
                                             }
-                                            if root.unallocated_text != "" : Text {
+                                            Text {
                                                 text: root.unallocated_text;
                                                 font-size: 10px;
                                                 font-weight: 700;
                                                 color: #d97706;
                                                 horizontal-alignment: right;
+                                                height: root.unallocated_text != "" ? 14px : 0px;
+                                                overflow: elide;
                                             }
                                         }
                                     }
@@ -543,10 +568,10 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        // RIGHT COLUMN: Controls & Breakdown
+                        // RIGHT COLUMN: Controls & Breakdown (fixed width stops resizing)
                         VerticalLayout {
-                            horizontal-stretch: 5;
-                            spacing: 14px;
+                            width: 390px;
+                            spacing: 12px;
 
                             // Main Input Card
                             Rectangle {
@@ -557,11 +582,12 @@ export component AppWindow inherits Window {
 
                                 VerticalLayout {
                                     padding: 16px;
-                                    spacing: 12px;
+                                    spacing: 10px;
 
-                                    // Label + Clear
+                                    // Label + Live Formatted Preview + Clear
                                     HorizontalLayout {
                                         alignment: space-between;
+                                        spacing: 8px;
                                         Text {
                                             text: "مسح";
                                             font-size: 11px;
@@ -573,14 +599,23 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                         Text {
-                                            text: "المبلغ الإجمالي (دينار عراقي)";
+                                            text: root.formatted_preview;
+                                            font-size: 11px;
+                                            font-weight: 800;
+                                            color: root.text_emerald;
+                                            horizontal-alignment: center;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: "المبلغ الإجمالي (د.ع)";
                                             font-size: 12px;
                                             font-weight: 800;
                                             color: root.text_primary;
                                         }
                                     }
 
-                                    // Amount Input Box
+                                    // Amount Input Box (never mutates text inside edited -> cursor stays put!)
                                     LineEdit {
                                         height: 44px;
                                         font-size: 18px;
@@ -588,17 +623,22 @@ export component AppWindow inherits Window {
                                         text <=> root.amount_input;
                                         horizontal-alignment: left;
                                         edited(val) => { root.amount_edited(val); }
-                                        accepted => { root.calculate_clicked(); }
+                                        accepted => { root.amount_accepted(); }
                                     }
 
-                                    // Arabic Tafqeet
-                                    Text {
-                                        text: root.amount_words;
-                                        font-size: 12px;
-                                        font-weight: 700;
-                                        color: root.text_emerald;
-                                        horizontal-alignment: right;
-                                        wrap: word-wrap;
+                                    // Arabic Tafqeet (reserved fixed height prevents jumping)
+                                    Rectangle {
+                                        height: 36px;
+                                        Text {
+                                            text: root.amount_words;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            color: root.text_emerald;
+                                            horizontal-alignment: right;
+                                            vertical-alignment: top;
+                                            wrap: word-wrap;
+                                            overflow: elide;
+                                        }
                                     }
 
                                     // Quick Presets
@@ -613,17 +653,17 @@ export component AppWindow inherits Window {
                                         }
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            PresetChip { label: "10 مليون"; active: root.active_preset == 10000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(10000000); } }
-                                            PresetChip { label: "5 مليون"; active: root.active_preset == 5000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(5000000); } }
-                                            PresetChip { label: "1 مليون"; active: root.active_preset == 1000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(1000000); } }
-                                            PresetChip { label: "250 ألف"; active: root.active_preset == 250000; dark_mode: root.dark_mode; clicked => { root.preset_selected(250000); } }
+                                            PresetChip { horizontal-stretch: 1; label: "10 مليون"; active: root.active_preset == 10000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(10000000); } }
+                                            PresetChip { horizontal-stretch: 1; label: "5 مليون"; active: root.active_preset == 5000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(5000000); } }
+                                            PresetChip { horizontal-stretch: 1; label: "1 مليون"; active: root.active_preset == 1000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(1000000); } }
+                                            PresetChip { horizontal-stretch: 1; label: "250 ألف"; active: root.active_preset == 250000; dark_mode: root.dark_mode; clicked => { root.preset_selected(250000); } }
                                         }
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            PresetChip { label: "100 مليون"; active: root.active_preset == 100000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(100000000); } }
-                                            PresetChip { label: "50 مليون"; active: root.active_preset == 50000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(50000000); } }
-                                            PresetChip { label: "25 مليون"; active: root.active_preset == 25000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(25000000); } }
-                                            PresetChip { label: "16 مليون"; active: root.active_preset == 16000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(16000000); } }
+                                            PresetChip { horizontal-stretch: 1; label: "100 مليون"; active: root.active_preset == 100000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(100000000); } }
+                                            PresetChip { horizontal-stretch: 1; label: "50 مليون"; active: root.active_preset == 50000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(50000000); } }
+                                            PresetChip { horizontal-stretch: 1; label: "25 مليون"; active: root.active_preset == 25000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(25000000); } }
+                                            PresetChip { horizontal-stretch: 1; label: "16 مليون"; active: root.active_preset == 16000000; dark_mode: root.dark_mode; clicked => { root.preset_selected(16000000); } }
                                         }
                                     }
 
@@ -639,16 +679,19 @@ export component AppWindow inherits Window {
                                         }
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            ModeButton { label: "فكة / صغيرة"; active: root.mode_index == 2; dark_mode: root.dark_mode; clicked => { root.mode_selected(2); } }
-                                            ModeButton { label: "أقل أوراق"; active: root.mode_index == 1; dark_mode: root.dark_mode; clicked => { root.mode_selected(1); } }
-                                            ModeButton { label: "متوازن ذكي"; active: root.mode_index == 0; dark_mode: root.dark_mode; clicked => { root.mode_selected(0); } }
+                                            ModeButton { horizontal-stretch: 1; label: "فكة / صغيرة"; active: root.mode_index == 2; dark_mode: root.dark_mode; clicked => { root.mode_selected(2); } }
+                                            ModeButton { horizontal-stretch: 1; label: "أقل أوراق"; active: root.mode_index == 1; dark_mode: root.dark_mode; clicked => { root.mode_selected(1); } }
+                                            ModeButton { horizontal-stretch: 1; label: "متوازن ذكي"; active: root.mode_index == 0; dark_mode: root.dark_mode; clicked => { root.mode_selected(0); } }
                                         }
-                                        Text {
-                                            text: root.mode_description;
-                                            font-size: 11px;
-                                            color: root.text_muted;
-                                            horizontal-alignment: right;
-                                            wrap: word-wrap;
+                                        Rectangle {
+                                            height: 32px;
+                                            Text {
+                                                text: root.mode_description;
+                                                font-size: 11px;
+                                                color: root.text_muted;
+                                                horizontal-alignment: right;
+                                                wrap: word-wrap;
+                                            }
                                         }
                                     }
 
@@ -696,36 +739,40 @@ export component AppWindow inherits Window {
                                         }
                                     }
 
-                                    // Rounding Warning
+                                    // Rounding Warning (fixed reserved slot height when visible)
                                     if root.needs_rounding : Rectangle {
+                                        height: 82px;
                                         background: root.dark_mode ? #78350f33 : #fffbeb;
                                         border-radius: 12px;
                                         border-width: 1px;
                                         border-color: root.dark_mode ? #b4530966 : #fde68a;
                                         VerticalLayout {
                                             padding: 10px;
-                                            spacing: 8px;
+                                            spacing: 6px;
                                             Text {
                                                 text: root.alert_text;
                                                 font-size: 11px;
                                                 color: root.dark_mode ? #fde68a : #78350f;
                                                 horizontal-alignment: right;
                                                 wrap: word-wrap;
+                                                overflow: elide;
                                             }
                                             HorizontalLayout {
                                                 spacing: 8px;
                                                 Rectangle {
+                                                    horizontal-stretch: 1;
                                                     height: 28px;
                                                     border-radius: 7px;
                                                     background: root.dark_mode ? #b4530955 : #fde68a;
-                                                    Text { text: root.round_up_label; font-size: 11px; font-weight: 700; color: root.dark_mode ? #fef3c7 : #78350f; horizontal-alignment: center; vertical-alignment: center; }
+                                                    Text { text: root.round_up_label; font-size: 11px; font-weight: 700; color: root.dark_mode ? #fef3c7 : #78350f; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
                                                     TouchArea { mouse-cursor: pointer; clicked => { root.round_up_clicked(); } }
                                                 }
                                                 Rectangle {
+                                                    horizontal-stretch: 1;
                                                     height: 28px;
                                                     border-radius: 7px;
                                                     background: root.dark_mode ? #b4530955 : #fde68a;
-                                                    Text { text: root.round_down_label; font-size: 11px; font-weight: 700; color: root.dark_mode ? #fef3c7 : #78350f; horizontal-alignment: center; vertical-alignment: center; }
+                                                    Text { text: root.round_down_label; font-size: 11px; font-weight: 700; color: root.dark_mode ? #fef3c7 : #78350f; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
                                                     TouchArea { mouse-cursor: pointer; clicked => { root.round_down_clicked(); } }
                                                 }
                                             }
@@ -736,6 +783,7 @@ export component AppWindow inherits Window {
 
                             // Value Breakdown Stacked Bar Card
                             Rectangle {
+                                height: 66px;
                                 background: root.bg_panel;
                                 border-radius: 16px;
                                 border-width: 1px;
